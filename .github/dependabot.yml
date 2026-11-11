@@ -1,0 +1,20 @@
+# Keeps Gatling, the Maven plugins and the CI actions current (security alerts are on separately). Once a month,
+# minor and patch updates are grouped into one pull request per ecosystem; a major version comes as its own pull
+# request. CI runs the smoke and load tests on every update.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      maven-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      github-actions-minor-patch:
+        update-types: [minor, patch]

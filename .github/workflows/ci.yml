@@ -1,0 +1,100 @@
+# Load tests against a fresh copy of the shop API that lives in this repository.
+#   every push and pull request: smoke, then load; a missed service level objective fails the job
+#   weekly and on demand:        capacity steps, and the closed vs open workload comparison (report only)
+# Gatling's HTML reports are uploaded as artifacts; the job summary has one table row per test.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '10 23 * * 6'   # Saturday 23:10 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Smoke and load (SLO gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Smoke
+        run: scripts/run.sh smoke
+
+      - name: Load (fails on a missed SLO)
+        run: scripts/run.sh load
+
+      # Proof the gate works: the same load test against a payment provider five times slower must fail
+      - name: Regression demo (the gate must fail)
+        run: |
+          if scripts/run.sh regression; then
+            echo "::error::The SLO gate passed a five times slower payment provider"
+            exit 1
+          fi
+          echo "The SLO gate failed the slowed-down build, as it should"
+
+      - name: Summary
+        if: always()
+        run: |
+          shopt -s nullglob
+          logs=(target/gatling-smoke.log target/gatling-load.log target/gatling-regression.log)
+          { echo "### Load tests"; echo; python3 scripts/summary.py "${logs[@]}"; } >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload Gatling reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gatling-gate-reports
+          path: target/gatling/
+          if-no-files-found: ignore
+
+  experiments:
+    name: Capacity and open vs closed (report only)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Closed model (40 users)
+        run: scripts/run.sh closed
+
+      - name: Open model (100 per second)
+        run: scripts/run.sh open
+
+      - name: Capacity steps
+        run: scripts/run.sh capacity
+
+      - name: Summary
+        if: always()
+        run: |
+          { echo "### Capacity and workload models"; echo
+            python3 scripts/summary.py target/gatling-closed.log target/gatling-open.log target/gatling-capacity.log
+          } >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload Gatling reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gatling-experiment-reports
+          path: target/gatling/
+          if-no-files-found: ignore
