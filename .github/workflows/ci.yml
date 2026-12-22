@@ -32,6 +32,9 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Summary script tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
       - name: Smoke
         run: scripts/run.sh smoke
 
@@ -50,9 +53,9 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          shopt -s nullglob
-          logs=(target/gatling-smoke.log target/gatling-load.log target/gatling-regression.log)
-          { echo "### Load tests"; echo; python3 scripts/summary.py "${logs[@]}"; } >> "$GITHUB_STEP_SUMMARY" || true
+          { echo "### Load tests"; echo
+            python3 scripts/summary.py target/gatling-smoke.log target/gatling-load.log target/gatling-regression.log
+          } >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload Gatling reports
         if: always()
