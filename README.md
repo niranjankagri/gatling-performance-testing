@@ -113,12 +113,14 @@ scripts/run.sh closed       # 40 concurrent users, 60 s
 scripts/run.sh open         # 100 users per second, 60 s
 scripts/run.sh capacity     # 20 to 110 per second in steps, about 2 minutes
 python3 scripts/summary.py target/gatling-*.log
+python3 -m unittest discover -s scripts -p 'test_*.py'   # tests of the summary script
 ```
 
 Each run builds the project, starts the API on port 8088, runs the simulation, and stops the API. The HTML report is
 in `target/gatling/<simulation>-<timestamp>/index.html`.
 
-**CI:** every push and pull request runs smoke, load and the regression demo (about 3 minutes). Closed, open and
+**CI:** every push and pull request runs smoke, load and the regression demo (about 3 minutes). A test that did not run
+(an earlier step failed) shows as "not run" in the job summary, next to the results of the ones that did. Closed, open and
 capacity run weekly and on demand (`workflow_dispatch`). Reports are uploaded as artifacts.
 
 ## Notes

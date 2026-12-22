@@ -5,6 +5,8 @@
 
 Reads the console output that scripts/run.sh saved (Gatling's "Global Information" block, the assertion results,
 and the SERVER_STATS line the simulations print) and prints one table row per run, then the assertions.
+A log that does not exist (its test never ran because an earlier CI step failed) gets a "not run" row, so the rows
+and assertions of the tests that did run still reach the job summary.
 Standard library only.
 """
 import json
@@ -40,14 +42,20 @@ def parse(log: str) -> dict:
     return run
 
 
+COLUMNS = ("requests", "failed", "p50", "p95", "p99", "max", "rps", "orders", "queue")
+
+
 def main() -> None:
     print("| Test | Requests | Failed | p50 ms | p95 ms | p99 ms | Max ms | Req/s | Orders (server) | Peak payment queue |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     assertions = []
     for path in sys.argv[1:]:
         name = Path(path).stem.removeprefix("gatling-")
+        if not Path(path).is_file():
+            print(f"| `{name}` | not run (no log) |" + " |" * (len(COLUMNS) - 1))
+            continue
         run = parse(Path(path).read_text(encoding="utf-8", errors="replace"))
-        cols = [run.get(k, "n/a") for k in ("requests", "failed", "p50", "p95", "p99", "max", "rps", "orders", "queue")]
+        cols = [run.get(k, "n/a") for k in COLUMNS]
         print(f"| `{name}` | " + " | ".join(cols) + " |")
         assertions += [f"- `{name}` **{'PASS' if ' : true ' in a else 'FAIL'}** {a}" for a in run["assertions"]]
     if assertions:
